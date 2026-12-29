@@ -41,7 +41,7 @@ const Questions = () => {
       neon.from("questions").select("*").eq("session_id", sessionId).eq("user_id", user.id).order("created_at"),
       neon.from("sessions").select("*").eq("id", sessionId).eq("user_id", user.id).single(),
       neon.from("profiles").select("*").eq("user_id", user.id).single(),
-      neon.from("answers").select("*").eq("user_id", user.id),
+      neon.from("answers").select("id,question_id,answer_text,confidence_score,feedback_text,sample_answer,weak_areas,created_at").eq("user_id", user.id),
     ]).then(([qRes, sRes, pRes, aRes]) => {
       setQuestions(qRes.data || []);
       setSession(sRes.data);

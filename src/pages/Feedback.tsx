@@ -1,12 +1,15 @@
 import { useEffect, useState } from "react";
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { motion } from "framer-motion";
 import { Button } from "@/components/ui/button";
-import { ArrowRight, AlertTriangle, Star, BookOpen } from "lucide-react";
+import { ArrowRight, AlertTriangle, Star } from "lucide-react";
 import Navbar from "@/components/Navbar";
+import ReadAloudButton from "@/components/ReadAloudButton";
+import StarExample from "@/components/StarExample";
 
 const Feedback = () => {
   const navigate = useNavigate();
+  const audio: string | undefined = useLocation().state?.audio;
   const [searchParams] = useSearchParams();
   const sessionId = searchParams.get("session");
   const nextIdx = parseInt(searchParams.get("idx") || "0");
@@ -75,18 +78,24 @@ const Feedback = () => {
           <div className="glass-card mt-4 p-5">
             <p className="text-xs text-muted-foreground uppercase tracking-wider mb-2">Your Answer</p>
             <p className="text-sm text-foreground">{data.userAnswer}</p>
+            {audio && (
+              <>
+                <p className="mt-4 mb-2 text-xs text-muted-foreground">Listen to how you said it</p>
+                <audio controls src={audio} className="w-full" />
+              </>
+            )}
           </div>
 
           {/* Weak Areas */}
           {weakAreas.length > 0 && (
             <div className="mt-4 glass-card p-5">
               <div className="flex items-center gap-2 mb-3">
-                <AlertTriangle className="h-4 w-4 text-yellow-400" />
+                <AlertTriangle className="h-4 w-4 text-foreground" />
                 <span className="text-sm font-medium text-foreground">Areas to Improve</span>
               </div>
               <div className="flex flex-wrap gap-2">
                 {weakAreas.map((w: string) => (
-                  <span key={w} className="rounded-full bg-yellow-500/10 border border-yellow-500/20 px-3 py-1 text-xs text-yellow-400">{w}</span>
+                  <span key={w} className="rounded-full bg-foreground px-3 py-1 text-xs font-medium text-background">{w}</span>
                 ))}
               </div>
             </div>
@@ -98,19 +107,13 @@ const Feedback = () => {
               <div className="flex items-center gap-2 mb-3">
                 <Star className="h-4 w-4 text-primary" />
                 <span className="text-sm font-medium text-foreground">Sample Strong Answer</span>
+                <ReadAloudButton text={sampleAnswer} />
               </div>
               <p className="text-sm text-muted-foreground leading-relaxed">{sampleAnswer}</p>
             </motion.div>
           )}
 
-          {/* STAR Method Tip */}
-          <div className="mt-4 glass-card p-5">
-            <div className="flex items-center gap-2 mb-3">
-              <BookOpen className="h-4 w-4 text-secondary" />
-              <span className="text-sm font-medium text-foreground">STAR Method Tip</span>
-            </div>
-            <p className="text-sm text-muted-foreground">Structure answers using <strong className="text-foreground">S</strong>ituation, <strong className="text-foreground">T</strong>ask, <strong className="text-foreground">A</strong>ction, <strong className="text-foreground">R</strong>esult for maximum impact in behavioral questions.</p>
-          </div>
+          <StarExample />
 
           <div className="mt-8 flex gap-3">
             {hasNext ? (

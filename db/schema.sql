@@ -46,6 +46,7 @@ create table public.answers (
   feedback_text text,
   sample_answer text,
   weak_areas text[],
+  audio_data text,
   created_at timestamptz not null default now()
 );
 

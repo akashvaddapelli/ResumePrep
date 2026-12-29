@@ -1,10 +1,10 @@
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect, useMemo, useRef } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { motion } from "framer-motion";
 import { Button } from "@/components/ui/button";
 import { Send, SkipForward, CheckCircle, Loader2, Keyboard, Mic, BookOpen, ListChecks } from "lucide-react";
 import Navbar from "@/components/Navbar";
-import VoiceRecorder from "@/components/VoiceRecorder";
+import VoiceRecorder, { type VoiceRecorderHandle } from "@/components/VoiceRecorder";
 import McqQuiz from "@/components/McqQuiz";
 import { neon } from "@/integrations/neon/client";
 import { invoke } from "@/lib/api";
@@ -29,6 +29,8 @@ const Practice = () => {
   const [questions, setQuestions] = useState<any[]>([]);
   const [currentIdx, setCurrentIdx] = useState(0);
   const [answer, setAnswer] = useState("");
+  const [hasRecording, setHasRecording] = useState(false);
+  const recorderRef = useRef<VoiceRecorderHandle>(null);
   const [answerMode, setAnswerMode] = useState<"type" | "voice">("type");
   const [practiceMode, setPracticeMode] = useState<"answering" | "mcq">("answering");
   const [selectedSkills, setSelectedSkills] = useState<string[]>(initialSkills);
@@ -184,37 +186,49 @@ const Practice = () => {
   const progressPct = (currentIdx / questions.length) * 100;
 
   const handleSubmit = async () => {
-    if (!answer.trim()) { toast.error("Please provide your answer"); return; }
+    const isVoice = answerMode === "voice";
+    if (isVoice ? !hasRecording : !answer.trim()) { toast.error("Please provide your answer"); return; }
     setSubmitting(true);
 
     try {
-      const isVoice = answerMode === "voice";
+      const recording = isVoice ? await recorderRef.current!.finish() : null;
+      const answerText = recording ? recording.text : answer;
       const { data, error } = await invoke("evaluate-answer", {
-        body: { question: current.question_text, answer, category: current.category, isVoice },
+        body: { question: current.question_text, answer: answerText, category: current.category, isVoice },
       });
       if (error) throw error;
 
-      await neon.from("answers").insert({
+      const row = {
         question_id: current.id,
         user_id: user!.id,
-        answer_text: answer,
+        answer_text: answerText,
         confidence_score: data.confidence_score,
         feedback_text: data.feedback,
         sample_answer: data.sample_answer,
         weak_areas: data.weak_areas || [],
-      });
+      };
+      let { error: saveError } = await neon.from("answers").insert(
+        recording ? { ...row, audio_data: recording.audio } : row,
+      );
+      if (saveError && recording) {
+        ({ error: saveError } = await neon.from("answers").insert(row));
+        if (!saveError) toast.error("Your answer was saved, but the recording was not.");
+      }
+      if (saveError) toast.error("Your answer could not be saved.");
 
       await neon.from("questions").update({ is_practiced: true }).eq("id", current.id);
 
       sessionStorage.setItem("resumiq_feedback", JSON.stringify({
         ...data,
         question: current.question_text,
-        userAnswer: answer,
+        userAnswer: answerText,
         questionId: current.id,
         sessionId,
         hasNext: currentIdx + 1 < questions.length,
       }));
-      navigate(`/feedback?session=${sessionId}&idx=${currentIdx + 1}`);
+      navigate(`/feedback?session=${sessionId}&idx=${currentIdx + 1}`, {
+        state: { audio: recording?.audio },
+      });
     } catch (err: any) {
       toast.error(err.message || "Failed to evaluate answer");
     } finally {
@@ -227,6 +241,7 @@ const Practice = () => {
     if (currentIdx + 1 < questions.length) {
       setCurrentIdx((i) => i + 1);
       setAnswer("");
+      setHasRecording(false);
       setTimeLeft(timerDuration);
     } else {
       navigate("/dashboard");
@@ -305,13 +320,13 @@ const Practice = () => {
                 style={{ width: "calc(50% - 4px)", left: 2 }}
               />
               <button
-                onClick={() => { setAnswerMode("type"); setAnswer(""); }}
+                onClick={() => { setAnswerMode("type"); setAnswer(""); setHasRecording(false); }}
                 className={`flex-1 flex items-center justify-center gap-2 py-2 text-sm font-medium rounded-md z-10 transition-colors ${answerMode === "type" ? "text-foreground" : "text-muted-foreground"}`}
               >
                 <Keyboard className="h-4 w-4" /> Type Answer
               </button>
               <button
-                onClick={() => { setAnswerMode("voice"); setAnswer(""); }}
+                onClick={() => { setAnswerMode("voice"); setAnswer(""); setHasRecording(false); }}
                 className={`flex-1 flex items-center justify-center gap-2 py-2 text-sm font-medium rounded-md z-10 transition-colors ${answerMode === "voice" ? "text-foreground" : "text-muted-foreground"}`}
               >
                 <Mic className="h-4 w-4" /> Speak Answer
@@ -334,12 +349,12 @@ const Practice = () => {
           {/* Voice Mode */}
           {answerMode === "voice" && (
             <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} key="voice">
-              <VoiceRecorder key={current.id} onTranscription={(text) => setAnswer(text)} disabled={submitting} />
+              <VoiceRecorder key={current.id} ref={recorderRef} onHasRecording={setHasRecording} disabled={submitting} />
             </motion.div>
           )}
 
           <div className="mt-6 flex gap-3">
-            <Button onClick={handleSubmit} disabled={submitting || !answer.trim()}
+            <Button onClick={handleSubmit} disabled={submitting || (answerMode === "voice" ? !hasRecording : !answer.trim())}
               className="flex-1 glow-button rounded-xl py-6 text-base font-semibold text-primary-foreground">
               {submitting ? <><Loader2 className="mr-2 h-4 w-4 animate-spin" /> Evaluating...</> : <><Send className="mr-2 h-4 w-4" /> Submit Answer</>}
             </Button>
