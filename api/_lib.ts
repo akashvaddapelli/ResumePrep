@@ -3,8 +3,11 @@ import { createRemoteJWKSet, jwtVerify } from "jose";
 const AUTH_URL = "https://ep-quiet-heart-bslu8vh9.neonauth.c-7.ap-southeast-1.aws.neon.tech/neondb/auth";
 const MODEL = process.env.GEMINI_MODEL || "gemini-3.8-flash";
 const FALLBACK_MODEL = "gemini-3.6-flash";
+// Short jobs, where someone is waiting on screen, use the lighter model first.
+const FAST_MODEL = "gemini-3.5-flash-lite";
 // Long enough to generate a full question set.
 const TIMEOUT_MS = 90_000;
+const FAST_TIMEOUT_MS = 30_000;
 let jwks: ReturnType<typeof createRemoteJWKSet> | undefined;
 
 export class HttpError extends Error {
@@ -27,7 +30,7 @@ async function requireUser(request: Request) {
 }
 
 /** Sends the parts to Gemini and returns the text of the reply. */
-export async function gemini(parts: unknown[], system?: string, json = false) {
+export async function gemini(parts: unknown[], system?: string, json = false, fast = false) {
   const key = process.env.GEMINI_API_KEY;
   if (!key) throw new Error("GEMINI_API_KEY is not set");
   const body = JSON.stringify({
@@ -38,13 +41,13 @@ export async function gemini(parts: unknown[], system?: string, json = false) {
   // Free-tier models are sometimes overloaded, out of quota or slow, so try a second one.
   let data: any;
   let status = 0;
-  for (const model of [MODEL, FALLBACK_MODEL]) {
+  for (const model of [fast ? FAST_MODEL : MODEL, FALLBACK_MODEL]) {
     try {
       const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
         method: "POST",
         headers: { "x-goog-api-key": key, "Content-Type": "application/json" },
         body,
-        signal: AbortSignal.timeout(TIMEOUT_MS),
+        signal: AbortSignal.timeout(fast ? FAST_TIMEOUT_MS : TIMEOUT_MS),
       });
       status = res.status;
       if (res.ok) {

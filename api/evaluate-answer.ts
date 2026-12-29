@@ -38,5 +38,5 @@ Candidate's Answer: ${answer}
 ${isVoice ? "Note: This answer was spoken aloud and transcribed." : ""}
 Evaluate this answer. Return ONLY valid JSON.`;
 
-    return parseJson(await gemini([{ text: userPrompt }], systemPrompt, true));
+    return parseJson(await gemini([{ text: userPrompt }], systemPrompt, true, true));
 });

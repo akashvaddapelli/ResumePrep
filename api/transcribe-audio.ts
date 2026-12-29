@@ -11,6 +11,6 @@ export const POST = handler("transcribe-audio", async ({ audio, mimeType }) => {
   const text = await gemini([
     { inlineData: { mimeType: type, data: audio } },
     { text: "Transcribe this audio recording exactly as spoken. Return ONLY the transcribed text, nothing else. No quotes, no labels, no formatting — just the raw spoken words." },
-  ]);
+  ], undefined, false, true);
   return { text };
 });
