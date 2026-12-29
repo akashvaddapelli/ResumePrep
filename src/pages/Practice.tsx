@@ -334,7 +334,7 @@ const Practice = () => {
           {/* Voice Mode */}
           {answerMode === "voice" && (
             <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} key="voice">
-              <VoiceRecorder onTranscription={(text) => setAnswer(text)} disabled={submitting} />
+              <VoiceRecorder key={current.id} onTranscription={(text) => setAnswer(text)} disabled={submitting} />
             </motion.div>
           )}
 

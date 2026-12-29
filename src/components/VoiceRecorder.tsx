@@ -1,6 +1,6 @@
 import { useState, useRef, useEffect, useCallback } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { Mic, MicOff, Square, RotateCcw, Loader2 } from "lucide-react";
+import { Mic, MicOff, Square, RotateCcw, Loader2, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { invoke } from "@/lib/api";
 import toast from "react-hot-toast";
@@ -86,6 +86,7 @@ const VoiceRecorder = ({ onTranscription, disabled }: VoiceRecorderProps) => {
       setRecording(true);
       setRecordingTime(0);
       setTranscribedText("");
+      onTranscription("");
 
       timerRef.current = setInterval(() => {
         setRecordingTime((t) => t + 1);
@@ -132,6 +133,19 @@ const VoiceRecorder = ({ onTranscription, disabled }: VoiceRecorderProps) => {
     } finally {
       setTranscribing(false);
     }
+  };
+
+  // Stop without transcribing and throw the audio away.
+  const deleteWhileRecording = () => {
+    const recorder = mediaRecorderRef.current;
+    if (recorder) recorder.onstop = () => recorder.stream.getTracks().forEach((t) => t.stop());
+    stopRecording();
+    setRecordingTime(0);
+  };
+
+  const retryRecording = async () => {
+    deleteWhileRecording();
+    await startRecording();
   };
 
   const resetRecording = () => {
@@ -189,21 +203,45 @@ const VoiceRecorder = ({ onTranscription, disabled }: VoiceRecorderProps) => {
 
             <span className="text-sm font-mono text-destructive">{formatTime(recordingTime)}</span>
 
-            <motion.button
-              whileHover={{ scale: 1.05 }}
-              whileTap={{ scale: 0.95 }}
-              onClick={stopRecording}
-              className="h-16 w-16 rounded-full flex items-center justify-center bg-destructive/20 border-2 border-destructive"
-              style={{ boxShadow: "0 0 25px hsl(var(--destructive) / 0.4)" }}
-            >
-              <motion.div
-                className="absolute inset-0 rounded-full border-2 border-destructive"
-                animate={{ scale: [1, 1.25, 1], opacity: [0.5, 0, 0.5] }}
-                transition={{ duration: 1, repeat: Infinity }}
-                style={{ position: "absolute", width: 64, height: 64, borderRadius: "50%" }}
-              />
-              <Square className="h-6 w-6 text-destructive" />
-            </motion.button>
+            <div className="flex items-center gap-4">
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={deleteWhileRecording}
+                className="border-border/50 text-muted-foreground hover:text-destructive"
+              >
+                <Trash2 className="mr-2 h-4 w-4" /> Delete
+              </Button>
+
+              <div className="flex flex-col items-center gap-1">
+                <motion.button
+                  whileHover={{ scale: 1.05 }}
+                  whileTap={{ scale: 0.95 }}
+                  onClick={stopRecording}
+                  aria-label="Stop recording"
+                  className="relative h-16 w-16 rounded-full flex items-center justify-center bg-destructive/20 border-2 border-destructive"
+                  style={{ boxShadow: "0 0 25px hsl(var(--destructive) / 0.4)" }}
+                >
+                  <motion.div
+                    className="absolute inset-0 rounded-full border-2 border-destructive"
+                    animate={{ scale: [1, 1.25, 1], opacity: [0.5, 0, 0.5] }}
+                    transition={{ duration: 1, repeat: Infinity }}
+                    style={{ position: "absolute", width: 64, height: 64, borderRadius: "50%" }}
+                  />
+                  <Square className="h-6 w-6 text-destructive" />
+                </motion.button>
+                <span className="text-xs text-muted-foreground">Stop</span>
+              </div>
+
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={retryRecording}
+                className="border-border/50 text-muted-foreground hover:text-foreground"
+              >
+                <RotateCcw className="mr-2 h-4 w-4" /> Retry
+              </Button>
+            </div>
           </div>
         )}
 
@@ -230,14 +268,26 @@ const VoiceRecorder = ({ onTranscription, disabled }: VoiceRecorderProps) => {
             <p className="text-right text-xs text-muted-foreground">
               {transcribedText.split(/\s+/).filter(Boolean).length} words
             </p>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={resetRecording}
-              className="border-border/50 text-muted-foreground hover:text-foreground"
-            >
-              <RotateCcw className="mr-2 h-3 w-3" /> Record Again
-            </Button>
+            <div className="flex gap-2">
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={disabled}
+                onClick={startRecording}
+                className="border-border/50 text-muted-foreground hover:text-foreground"
+              >
+                <RotateCcw className="mr-2 h-3 w-3" /> Record Again
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={disabled}
+                onClick={resetRecording}
+                className="border-border/50 text-muted-foreground hover:text-destructive"
+              >
+                <Trash2 className="mr-2 h-3 w-3" /> Delete
+              </Button>
+            </div>
           </motion.div>
         )}
       </AnimatePresence>
