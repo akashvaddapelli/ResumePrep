@@ -7,7 +7,8 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { CheckCircle, Play, Loader2, Download, Filter, Sparkles } from "lucide-react";
 import Navbar from "@/components/Navbar";
 import McqQuiz from "@/components/McqQuiz";
-import { supabase } from "@/integrations/supabase/client";
+import { neon } from "@/integrations/neon/client";
+import { invoke } from "@/lib/api";
 import { useAuth } from "@/hooks/useAuth";
 import { generateSessionPdf } from "@/lib/generatePdf";
 import toast from "react-hot-toast";
@@ -37,10 +38,10 @@ const Questions = () => {
   useEffect(() => {
     if (!sessionId || !user) return;
     Promise.all([
-      supabase.from("questions").select("*").eq("session_id", sessionId).eq("user_id", user.id).order("created_at"),
-      supabase.from("sessions").select("*").eq("id", sessionId).eq("user_id", user.id).single(),
-      supabase.from("profiles").select("*").eq("user_id", user.id).single(),
-      supabase.from("answers").select("*").eq("user_id", user.id),
+      neon.from("questions").select("*").eq("session_id", sessionId).eq("user_id", user.id).order("created_at"),
+      neon.from("sessions").select("*").eq("id", sessionId).eq("user_id", user.id).single(),
+      neon.from("profiles").select("*").eq("user_id", user.id).single(),
+      neon.from("answers").select("*").eq("user_id", user.id),
     ]).then(([qRes, sRes, pRes, aRes]) => {
       setQuestions(qRes.data || []);
       setSession(sRes.data);
@@ -63,7 +64,7 @@ const Questions = () => {
     if (skills.length === 0) return;
     setGenerating(true);
     try {
-      const { data, error } = await supabase.functions.invoke("generate-questions", {
+      const { data, error } = await invoke("generate-questions", {
         body: { focusedSkills: skills, resumeText: session?.resume_text || "" },
       });
       if (error) throw error;
@@ -94,7 +95,7 @@ const Questions = () => {
       }
 
       if (newQuestions.length > 0) {
-        const { data: inserted, error: insertErr } = await supabase.from("questions").insert(newQuestions).select();
+        const { data: inserted, error: insertErr } = await neon.from("questions").insert(newQuestions).select();
         if (insertErr) throw insertErr;
         setQuestions(prev => [...prev, ...(inserted || [])]);
         toast.success(`Generated ${newQuestions.length} questions for ${skills.join(", ")}!`);
@@ -129,7 +130,7 @@ const Questions = () => {
   };
 
   const togglePracticed = async (id: string, current: boolean) => {
-    const { error } = await supabase.from("questions").update({ is_practiced: !current }).eq("id", id);
+    const { error } = await neon.from("questions").update({ is_practiced: !current }).eq("id", id);
     if (error) { toast.error("Failed to update"); return; }
     setQuestions(prev => prev.map(q => q.id === id ? { ...q, is_practiced: !current } : q));
   };
@@ -158,7 +159,7 @@ const Questions = () => {
         return { ...q, answer: ans || undefined };
       });
 
-      const { data: mcqRes } = await supabase.from("mcq_results" as any).select("*").eq("session_id", sessionId).eq("user_id", user!.id).order("created_at", { ascending: false }).limit(1);
+      const { data: mcqRes } = await neon.from("mcq_results" as any).select("*").eq("session_id", sessionId).eq("user_id", user!.id).order("created_at", { ascending: false }).limit(1);
       const mcqResult = (mcqRes as any)?.[0];
 
       generateSessionPdf({

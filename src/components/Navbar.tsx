@@ -3,7 +3,7 @@ import { motion } from "framer-motion";
 import { Zap, Menu, X, LogOut } from "lucide-react";
 import { useState, useEffect } from "react";
 import { Button } from "@/components/ui/button";
-import { supabase } from "@/integrations/supabase/client";
+import { neon } from "@/integrations/neon/client";
 import toast from "react-hot-toast";
 import ThemeSwitcher from "@/components/ThemeSwitcher";
 
@@ -15,11 +15,11 @@ const Navbar = () => {
   const isLanding = location.pathname === "/";
 
   useEffect(() => {
-    supabase.auth.getUser().then(({ data }) => setUser(data.user));
+    neon.auth.getUser().then(({ data }) => setUser(data.user));
   }, []);
 
   const handleLogout = async () => {
-    await supabase.auth.signOut();
+    await neon.auth.signOut();
     toast.success("Logged out");
     navigate("/");
   };

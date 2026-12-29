@@ -6,7 +6,8 @@ import { Upload, FileText, Sparkles, X, Check, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import Navbar from "@/components/Navbar";
 import toast from "react-hot-toast";
-import { supabase } from "@/integrations/supabase/client";
+import { neon } from "@/integrations/neon/client";
+import { invoke } from "@/lib/api";
 import { useAuth } from "@/hooks/useAuth";
 import * as pdfjsLib from "pdfjs-dist";
 
@@ -99,7 +100,7 @@ const Setup = () => {
       setTimeout(() => updateStep(1, "done"), 1500);
       setTimeout(() => updateStep(2, "loading"), 1500);
 
-      const { data, error } = await supabase.functions.invoke("generate-questions", {
+      const { data, error } = await invoke("generate-questions", {
         body: {
           jobDescription,
           resumeText,
@@ -114,7 +115,7 @@ const Setup = () => {
       updateStep(3, "loading");
 
       // Save session to DB
-      const { data: session, error: sessionErr } = await supabase.from("sessions").insert({
+      const { data: session, error: sessionErr } = await neon.from("sessions").insert({
         user_id: user.id,
         resume_text: resumeText,
         job_description_raw: jobDescription,
@@ -153,13 +154,13 @@ const Setup = () => {
 
       const allQuestions = [...openEndedQs, ...mcqQs];
       if (allQuestions.length > 0) {
-        const { error: qErr } = await supabase.from("questions").insert(allQuestions);
+        const { error: qErr } = await neon.from("questions").insert(allQuestions);
         if (qErr) throw qErr;
       }
 
       // Update streak
       const today = new Date().toISOString().split("T")[0];
-      const { data: streakData } = await supabase.from("streaks").select("*").eq("user_id", user.id).single();
+      const { data: streakData } = await neon.from("streaks").select("*").eq("user_id", user.id).single();
       if (streakData) {
         const lastActive = streakData.last_active_date;
         const yesterday = new Date(Date.now() - 86400000).toISOString().split("T")[0];
@@ -169,7 +170,7 @@ const Setup = () => {
         } else if (lastActive !== today) {
           newStreak = 1;
         }
-        await supabase.from("streaks").update({
+        await neon.from("streaks").update({
           current_streak: newStreak,
           longest_streak: Math.max(newStreak, streakData.longest_streak),
           last_active_date: today,

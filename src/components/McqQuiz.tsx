@@ -3,7 +3,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Timer, CheckCircle, XCircle, Trophy, RotateCcw } from "lucide-react";
-import { supabase } from "@/integrations/supabase/client";
+import { neon } from "@/integrations/neon/client";
 import { useAuth } from "@/hooks/useAuth";
 import toast from "react-hot-toast";
 
@@ -70,7 +70,7 @@ const McqQuiz = ({ questions, sessionId }: Props) => {
     const weakest = Object.entries(categoryWrong).sort((a, b) => b[1] - a[1])[0]?.[0] || null;
 
     if (user) {
-      await supabase.from("mcq_results" as any).insert({
+      await neon.from("mcq_results" as any).insert({
         user_id: user.id,
         session_id: sessionId,
         total_questions: questions.length,

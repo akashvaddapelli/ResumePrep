@@ -1,8 +1,7 @@
 import { useState, useEffect } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { motion } from "framer-motion";
-import { supabase } from "@/integrations/supabase/client";
-import { lovable } from "@/integrations/lovable/index";
+import { neon } from "@/integrations/neon/client";
 import { Button } from "@/components/ui/button";
 import { Zap, Mail, Lock, User, ArrowRight } from "lucide-react";
 import toast from "react-hot-toast";
@@ -17,10 +16,10 @@ const Auth = () => {
   const navigate = useNavigate();
 
   useEffect(() => {
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
+    const { data: { subscription } } = neon.auth.onAuthStateChange((event, session) => {
       if (session) navigate("/dashboard");
     });
-    supabase.auth.getSession().then(({ data: { session } }) => {
+    neon.auth.getSession().then(({ data: { session } }) => {
       if (session) navigate("/dashboard");
     });
     return () => subscription.unsubscribe();
@@ -31,15 +30,17 @@ const Auth = () => {
     setLoading(true);
     try {
       if (isSignup) {
-        const { error } = await supabase.auth.signUp({
+        const { data, error } = await neon.auth.signUp({
           email, password,
-          options: { data: { full_name: fullName }, emailRedirectTo: window.location.origin },
+          options: { data: { full_name: fullName } },
         });
         if (error) throw error;
-        toast.success("Check your email to confirm your account!");
+        if (data.session) navigate("/dashboard");
+        else toast.success("Check your email to confirm your account!");
       } else {
-        const { error } = await supabase.auth.signInWithPassword({ email, password });
+        const { error } = await neon.auth.signInWithPassword({ email, password });
         if (error) throw error;
+        navigate("/dashboard");
       }
     } catch (err: any) {
       toast.error(err.message || "Authentication failed");
@@ -49,8 +50,9 @@ const Auth = () => {
   };
 
   const handleGoogleLogin = async () => {
-    const { error } = await lovable.auth.signInWithOAuth("google", {
-      redirect_uri: window.location.origin,
+    const { error } = await neon.auth.signInWithOAuth({
+      provider: "google",
+      options: { redirectTo: `${window.location.origin}/auth` },
     });
     if (error) toast.error("Google login failed");
   };

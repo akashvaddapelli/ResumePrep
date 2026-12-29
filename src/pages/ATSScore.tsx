@@ -4,7 +4,7 @@ import { motion } from "framer-motion";
 import { CheckCircle, XCircle, ArrowRight, Lightbulb } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import Navbar from "@/components/Navbar";
-import { supabase } from "@/integrations/supabase/client";
+import { neon } from "@/integrations/neon/client";
 import { useAuth } from "@/hooks/useAuth";
 
 const ATSScore = () => {
@@ -18,7 +18,7 @@ const ATSScore = () => {
 
   useEffect(() => {
     if (!sessionId || !user) return;
-    supabase.from("sessions").select("*").eq("id", sessionId).eq("user_id", user.id).single()
+    neon.from("sessions").select("*").eq("id", sessionId).eq("user_id", user.id).single()
       .then(({ data }) => {
         if (data?.ats_feedback) {
           setAts(data.ats_feedback);

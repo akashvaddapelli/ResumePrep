@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Flame, Plus, Calendar, TrendingUp, Award, BookOpen } from "lucide-react";
 import { LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer, PieChart, Pie, Cell } from "recharts";
 import Navbar from "@/components/Navbar";
-import { supabase } from "@/integrations/supabase/client";
+import { neon } from "@/integrations/neon/client";
 import { useAuth } from "@/hooks/useAuth";
 
 const COLORS = ["hsl(155,100%,50%)", "hsl(190,100%,50%)", "hsl(45,100%,60%)", "hsl(280,60%,60%)"];
@@ -25,10 +25,10 @@ const Dashboard = () => {
     if (!user) return;
     const fetchAll = async () => {
       const [profileRes, streakRes, sessionsRes, questionsRes] = await Promise.all([
-        supabase.from("profiles").select("*").eq("user_id", user.id).single(),
-        supabase.from("streaks").select("*").eq("user_id", user.id).single(),
-        supabase.from("sessions").select("*").eq("user_id", user.id).order("created_at", { ascending: false }),
-        supabase.from("questions").select("*").eq("user_id", user.id),
+        neon.from("profiles").select("*").eq("user_id", user.id).single(),
+        neon.from("streaks").select("*").eq("user_id", user.id).single(),
+        neon.from("sessions").select("*").eq("user_id", user.id).order("created_at", { ascending: false }),
+        neon.from("questions").select("*").eq("user_id", user.id),
       ]);
 
       setProfile(profileRes.data);

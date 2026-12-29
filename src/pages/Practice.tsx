@@ -6,7 +6,8 @@ import { Send, SkipForward, CheckCircle, Loader2, Keyboard, Mic, BookOpen, ListC
 import Navbar from "@/components/Navbar";
 import VoiceRecorder from "@/components/VoiceRecorder";
 import McqQuiz from "@/components/McqQuiz";
-import { supabase } from "@/integrations/supabase/client";
+import { neon } from "@/integrations/neon/client";
+import { invoke } from "@/lib/api";
 import { useAuth } from "@/hooks/useAuth";
 import toast from "react-hot-toast";
 
@@ -39,7 +40,7 @@ const Practice = () => {
 
   useEffect(() => {
     if (!sessionId || !user) return;
-    supabase.from("questions").select("*").eq("session_id", sessionId).eq("user_id", user.id)
+    neon.from("questions").select("*").eq("session_id", sessionId).eq("user_id", user.id)
       .order("created_at")
       .then(({ data }) => {
         setAllQuestions(data || []);
@@ -188,12 +189,12 @@ const Practice = () => {
 
     try {
       const isVoice = answerMode === "voice";
-      const { data, error } = await supabase.functions.invoke("evaluate-answer", {
+      const { data, error } = await invoke("evaluate-answer", {
         body: { question: current.question_text, answer, category: current.category, isVoice },
       });
       if (error) throw error;
 
-      await supabase.from("answers").insert({
+      await neon.from("answers").insert({
         question_id: current.id,
         user_id: user!.id,
         answer_text: answer,
@@ -203,7 +204,7 @@ const Practice = () => {
         weak_areas: data.weak_areas || [],
       });
 
-      await supabase.from("questions").update({ is_practiced: true }).eq("id", current.id);
+      await neon.from("questions").update({ is_practiced: true }).eq("id", current.id);
 
       sessionStorage.setItem("resumiq_feedback", JSON.stringify({
         ...data,
@@ -222,7 +223,7 @@ const Practice = () => {
   };
 
   const skipQuestion = async () => {
-    await supabase.from("questions").update({ is_practiced: true }).eq("id", current.id);
+    await neon.from("questions").update({ is_practiced: true }).eq("id", current.id);
     if (currentIdx + 1 < questions.length) {
       setCurrentIdx((i) => i + 1);
       setAnswer("");

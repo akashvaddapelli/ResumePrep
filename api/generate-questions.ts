@@ -1,60 +1,22 @@
-import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
-
-const corsHeaders = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-supabase-client-platform, x-supabase-client-platform-version, x-supabase-client-runtime, x-supabase-client-runtime-version",
-};
+import { gemini, handler, HttpError, parseJson } from "./_lib.js";
 
 const MAX_JD_LENGTH = 10000;
 const MAX_RESUME_LENGTH = 50000;
 const MAX_SKILLS = 20;
 const MAX_SKILL_LENGTH = 100;
 
-function cleanAndParseJSON(raw: string): any {
-  let content = raw.replace(/```json\n?/g, "").replace(/```\n?/g, "").trim();
-  // Fix common AI JSON issues: trailing commas, single quotes, control chars
-  content = content.replace(/,\s*([}\]])/g, "$1");
-  content = content.replace(/[\x00-\x1F\x7F]/g, (ch) => ch === '\n' || ch === '\t' ? ch : '');
-  try {
-    return JSON.parse(content);
-  } catch {
-    // Try to extract JSON object from surrounding text
-    const match = content.match(/\{[\s\S]*\}/);
-    if (match) return JSON.parse(match[0]);
-    throw new Error("Failed to parse AI response as JSON");
-  }
-}
-
-serve(async (req) => {
-  if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
-
-  try {
-    // Auth check
-    const authHeader = req.headers.get("Authorization");
-    if (!authHeader?.startsWith("Bearer ")) {
-      return new Response(JSON.stringify({ error: "Unauthorized" }), { status: 401, headers: { ...corsHeaders, "Content-Type": "application/json" } });
-    }
-    const supabaseClient = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_ANON_KEY")!, { global: { headers: { Authorization: authHeader } } });
-    const { data, error: authError } = await supabaseClient.auth.getClaims(authHeader.replace("Bearer ", ""));
-    if (authError || !data?.claims) {
-      return new Response(JSON.stringify({ error: "Unauthorized" }), { status: 401, headers: { ...corsHeaders, "Content-Type": "application/json" } });
-    }
-
-    const { jobDescription, resumeText, experience, interviewTypes, company, focusedSkills } = await req.json();
-    const LOVABLE_API_KEY = Deno.env.get("LOVABLE_API_KEY");
-    if (!LOVABLE_API_KEY) throw new Error("LOVABLE_API_KEY is not configured");
-
+export const POST = handler("generate-questions", async (body) => {
+    const { jobDescription, resumeText, experience, interviewTypes, company, focusedSkills } = body;
     // Input validation
     if (jobDescription && (typeof jobDescription !== "string" || jobDescription.length > MAX_JD_LENGTH)) {
-      return new Response(JSON.stringify({ error: "Job description too long or invalid (max 10000 chars)" }), { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+      throw new HttpError(400, "Job description too long or invalid (max 10000 chars)");
     }
     if (resumeText && (typeof resumeText !== "string" || resumeText.length > MAX_RESUME_LENGTH)) {
-      return new Response(JSON.stringify({ error: "Resume too large (max 50000 chars)" }), { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+      throw new HttpError(400, "Resume too large (max 50000 chars)");
     }
     if (focusedSkills) {
       if (!Array.isArray(focusedSkills) || focusedSkills.length > MAX_SKILLS || focusedSkills.some((s: unknown) => typeof s !== "string" || s.length > MAX_SKILL_LENGTH)) {
-        return new Response(JSON.stringify({ error: "Invalid skills input" }), { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+        throw new HttpError(400, "Invalid skills input");
       }
     }
 
@@ -86,36 +48,12 @@ Return ONLY valid JSON:
 ${resumeText ? `Resume: ${resumeText}` : ""}
 Generate exactly 20 open-ended and 20 MCQ questions total covering all skills. Return ONLY valid JSON.`;
 
-      const response = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${LOVABLE_API_KEY}`,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          model: "google/gemini-2.5-flash",
-          messages: [
-            { role: "system", content: skillPrompt },
-            { role: "user", content: userMsg },
-          ],
-        }),
-      });
-
-      if (!response.ok) {
-        if (response.status === 429) return new Response(JSON.stringify({ error: "Rate limit exceeded. Please try again." }), { status: 429, headers: { ...corsHeaders, "Content-Type": "application/json" } });
-        if (response.status === 402) return new Response(JSON.stringify({ error: "AI credits exhausted." }), { status: 402, headers: { ...corsHeaders, "Content-Type": "application/json" } });
-        throw new Error("AI gateway error");
-      }
-
-      const aiData = await response.json();
-      const content = aiData.choices?.[0]?.message?.content || "";
-      const parsed = cleanAndParseJSON(content);
-      return new Response(JSON.stringify(parsed), { headers: { ...corsHeaders, "Content-Type": "application/json" } });
+      return parseJson(await gemini([{ text: userMsg }], skillPrompt, true));
     }
 
     // Original full generation mode
     if (!jobDescription || typeof jobDescription !== "string" || jobDescription.trim().length === 0) {
-      return new Response(JSON.stringify({ error: "Job description is required" }), { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+      throw new HttpError(400, "Job description is required");
     }
 
     const systemPrompt = `You are an expert interview preparation assistant and ATS scoring system.
@@ -173,53 +111,8 @@ Company: ${company || "Not specified"}
 
 Generate 40 open-ended interview questions AND 20 MCQs for this candidate. For open-ended questions — reference the candidate's actual projects, skills, and experience. Make every question specific and relevant, not generic. For MCQs — create questions based strictly on the technologies listed in their resume. Each MCQ must have 4 options, one correct answer marked, and a one-sentence explanation. Return ONLY valid JSON.`;
 
-    const response = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${LOVABLE_API_KEY}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        model: "google/gemini-2.5-flash",
-        messages: [
-          { role: "system", content: systemPrompt },
-          { role: "user", content: userPrompt },
-        ],
-      }),
-    });
-
-    if (!response.ok) {
-      if (response.status === 429) {
-        return new Response(JSON.stringify({ error: "Rate limit exceeded. Please try again in a moment." }), {
-          status: 429, headers: { ...corsHeaders, "Content-Type": "application/json" },
-        });
-      }
-      if (response.status === 402) {
-        return new Response(JSON.stringify({ error: "AI credits exhausted. Please add credits." }), {
-          status: 402, headers: { ...corsHeaders, "Content-Type": "application/json" },
-        });
-      }
-      const t = await response.text();
-      console.error("AI gateway error:", response.status);
-      throw new Error("AI gateway error");
-    }
-
-    const aiData = await response.json();
-    const content = aiData.choices?.[0]?.message?.content || "";
-    const parsed = cleanAndParseJSON(content);
-
+    const parsed = parseJson(await gemini([{ text: userPrompt }], systemPrompt, true));
     // Backward compat: also expose as "questions" for Setup.tsx
-    if (parsed.open_ended && !parsed.questions) {
-      parsed.questions = parsed.open_ended;
-    }
-
-    return new Response(JSON.stringify(parsed), {
-      headers: { ...corsHeaders, "Content-Type": "application/json" },
-    });
-  } catch (e) {
-    console.error("generate-questions error:", e instanceof Error ? e.message : "Unknown error");
-    return new Response(JSON.stringify({ error: "An error occurred processing your request" }), {
-      status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" },
-    });
-  }
+    if (parsed.open_ended && !parsed.questions) parsed.questions = parsed.open_ended;
+    return parsed;
 });

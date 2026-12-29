@@ -4,7 +4,7 @@ import { motion } from "framer-motion";
 import { Calendar, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import Navbar from "@/components/Navbar";
-import { supabase } from "@/integrations/supabase/client";
+import { neon } from "@/integrations/neon/client";
 import { useAuth } from "@/hooks/useAuth";
 
 const History = () => {
@@ -15,13 +15,13 @@ const History = () => {
   useEffect(() => {
     if (!user) return;
     const fetchSessions = async () => {
-      const { data: sessionsData } = await supabase.from("sessions").select("*").eq("user_id", user.id).order("created_at", { ascending: false });
+      const { data: sessionsData } = await neon.from("sessions").select("*").eq("user_id", user.id).order("created_at", { ascending: false });
       const s = sessionsData || [];
 
       // Get question counts for each session
       const enriched = await Promise.all(s.map(async (session) => {
-        const { count: totalQ } = await supabase.from("questions").select("*", { count: "exact", head: true }).eq("session_id", session.id);
-        const { count: practicedQ } = await supabase.from("questions").select("*", { count: "exact", head: true }).eq("session_id", session.id).eq("is_practiced", true);
+        const { count: totalQ } = await neon.from("questions").select("*", { count: "exact", head: true }).eq("session_id", session.id);
+        const { count: practicedQ } = await neon.from("questions").select("*", { count: "exact", head: true }).eq("session_id", session.id).eq("is_practiced", true);
         return { ...session, totalQuestions: totalQ || 0, practicedQuestions: practicedQ || 0 };
       }));
 
