@@ -2,6 +2,9 @@ import { createRemoteJWKSet, jwtVerify } from "jose";
 
 const AUTH_URL = "https://ep-quiet-heart-bslu8vh9.neonauth.c-7.ap-southeast-1.aws.neon.tech/neondb/auth";
 const MODEL = process.env.GEMINI_MODEL || "gemini-3.8-flash";
+const FALLBACK_MODEL = "gemini-3.6-flash";
+// Long enough to generate a full question set.
+const TIMEOUT_MS = 90_000;
 let jwks: ReturnType<typeof createRemoteJWKSet> | undefined;
 
 export class HttpError extends Error {
@@ -27,18 +30,35 @@ async function requireUser(request: Request) {
 export async function gemini(parts: unknown[], system?: string, json = false) {
   const key = process.env.GEMINI_API_KEY;
   if (!key) throw new Error("GEMINI_API_KEY is not set");
-  const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent`, {
-    method: "POST",
-    headers: { "x-goog-api-key": key, "Content-Type": "application/json" },
-    body: JSON.stringify({
-      ...(system && { systemInstruction: { parts: [{ text: system }] } }),
-      contents: [{ role: "user", parts }],
-      ...(json && { generationConfig: { responseMimeType: "application/json" } }),
-    }),
+  const body = JSON.stringify({
+    ...(system && { systemInstruction: { parts: [{ text: system }] } }),
+    contents: [{ role: "user", parts }],
+    ...(json && { generationConfig: { responseMimeType: "application/json" } }),
   });
-  if (res.status === 429) throw new HttpError(429, "Rate limit exceeded. Please try again in a moment.");
-  if (!res.ok) throw new Error(`Gemini request failed: ${res.status} ${(await res.text()).slice(0, 300)}`);
-  const data: any = await res.json();
+  // Free-tier models are sometimes overloaded, out of quota or slow, so try a second one.
+  let data: any;
+  let status = 0;
+  for (const model of [MODEL, FALLBACK_MODEL]) {
+    try {
+      const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+        method: "POST",
+        headers: { "x-goog-api-key": key, "Content-Type": "application/json" },
+        body,
+        signal: AbortSignal.timeout(TIMEOUT_MS),
+      });
+      status = res.status;
+      if (res.ok) {
+        data = await res.json();
+        break;
+      }
+      console.error(`Gemini ${model} failed: ${res.status} ${(await res.text()).slice(0, 300)}`);
+    } catch (e) {
+      status = 504;
+      console.error(`Gemini ${model} did not respond:`, e instanceof Error ? e.message : e);
+    }
+  }
+  if (!data && status === 429) throw new HttpError(429, "Rate limit exceeded. Please try again in a moment.");
+  if (!data) throw new HttpError(502, `The AI service failed (code ${status}). Please try again.`);
   return (data.candidates?.[0]?.content?.parts ?? []).map((p: any) => p.text ?? "").join("").trim();
 }
 
